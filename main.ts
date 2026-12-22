@@ -51,7 +51,11 @@ await runBars({
         const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
         const vol = Math.sqrt(rets.reduce((a, r) => a + (r - mean) ** 2, 0) / rets.length);
         const raw = 0.65 * mom24 + 0.35 * mom6;
-        return { symbol, score: raw / Math.max(vol, 0.004) };
+        // Hysteresis: a name already held keeps a small incumbency
+        // bonus so the four-hour clock does not churn the book for
+        // a ranking gap smaller than the round-trip fee.
+        const incumbency = state.positions.has(symbol) ? 0.08 : 0;
+        return { symbol, score: raw / Math.max(vol, 0.004) + incumbency };
       })
       .filter((x) => x.score > 0.35)
       .sort((a, b) => b.score - a.score)
