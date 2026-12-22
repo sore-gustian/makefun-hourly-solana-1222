@@ -12,6 +12,14 @@ const history = new Map<string, number[]>();
 let peak = 0n;
 let halted = false;
 
+// Guard rails, named so the book's risk posture is auditable:
+// the trailing stop flattens at eighty-eight percent of peak,
+// a candidate needs a vol-adjusted score above the entry bar,
+// and no more than three names are ever held at once.
+const TRAILING_STOP_PCT = 88n;
+const ENTRY_SCORE_BAR = 0.35;
+const MAX_POSITIONS = 3;
+
 await runBars({
   onBatch(state) {
     for (const s of state.hello.symbols) {
@@ -30,7 +38,7 @@ await runBars({
         if (p.qty > 0n) orders.push({ side: 'sell', symbol, qty: p.qty, max_slippage_bps: 300 });
       }
     };
-    if (!halted && peak > 0n && state.equity * 100n < peak * 88n) {
+    if (!halted && peak > 0n && state.equity * 100n < peak * TRAILING_STOP_PCT) {
       halted = true;
       sellAll();
       return orders;
@@ -57,9 +65,9 @@ await runBars({
         const incumbency = state.positions.has(symbol) ? 0.08 : 0;
         return { symbol, score: raw / Math.max(vol, 0.004) + incumbency };
       })
-      .filter((x) => x.score > 0.35)
+      .filter((x) => x.score > ENTRY_SCORE_BAR)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 3);
+      .slice(0, MAX_POSITIONS);
     const wanted = new Set(scored.map((x) => x.symbol));
     for (const [symbol, p] of state.positions) {
       if (!wanted.has(symbol) && p.qty > 0n) {
